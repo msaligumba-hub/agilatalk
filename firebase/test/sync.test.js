@@ -1,0 +1,12 @@
+const test=require('node:test'),assert=require('node:assert');
+const {mergeProgress,localAction,clipFor}=require('../public/sync.js');
+const isLang=l=>l==='es';
+const rec=o=>({lang:'es',xp:{},done:{},miss:{},rev:{},fz:{},abc:{},fl:{},kd:{},at:0,...o});
+const T={fil:['Kumusta','Salamat']};
+test('first sign-in keeps device progress',()=>assert.equal(localAction(null,'alice'),'merge'));
+test('same user merges',()=>assert.equal(localAction('alice','alice'),'merge'));
+test('another user never inherits',()=>assert.equal(localAction('alice','bob'),'discard'));
+test('points never go down',()=>assert.equal(mergeProgress(rec({xp:{d:30},at:1}),{xp:{d:10},at:2},isLang).xp.d,30));
+test('newer voice choice wins',()=>assert.equal(mergeProgress(rec({voice:'ganda',at:1}),{voice:'jepoy',at:2},isLang).voice,'jepoy'));
+test('clip path for a Filipino phrase',()=>assert.equal(clipFor('fil','Salamat','jepoy',T),'audio/jepoy/fil/1.mp3'));
+test('no clip for unknown text or other language',()=>{assert.equal(clipFor('fil','x','ganda',T),null);assert.equal(clipFor('es','Kumusta','ganda',T),null)});

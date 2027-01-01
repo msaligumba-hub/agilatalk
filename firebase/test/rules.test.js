@@ -1,0 +1,12 @@
+const test=require('node:test'),fs=require('fs'),path=require('path');
+const {initializeTestEnvironment,assertSucceeds,assertFails}=require('@firebase/rules-unit-testing');
+const {doc,getDoc,setDoc,deleteDoc}=require('firebase/firestore');
+let env;
+test.before(async()=>{env=await initializeTestEnvironment({projectId:'demo-agila',firestore:{rules:fs.readFileSync(path.join(__dirname,'..','firestore.rules'),'utf8'),host:'127.0.0.1',port:8080}})});
+test.after(async()=>{await env.cleanup()});
+const db=uid=>(uid?env.authenticatedContext(uid):env.unauthenticatedContext()).firestore();
+const row={name:'Ana',week:'2027-01-01',pts:5};
+test('owner reads and writes own progress',async()=>{for(const p of['users/alice','users/alice/profiles/progress']){await assertSucceeds(setDoc(doc(db('alice'),p),{a:1}));await assertSucceeds(getDoc(doc(db('alice'),p)))}});
+test('others cannot',async()=>{for(const who of['bob',null])for(const p of['users/alice','users/alice/profiles/progress']){await assertFails(getDoc(doc(db(who),p)));await assertFails(setDoc(doc(db(who),p),{a:2}))}});
+test('board',async()=>{await assertSucceeds(setDoc(doc(db('alice'),'board/alice'),row));await assertSucceeds(getDoc(doc(db('bob'),'board/alice')));await assertFails(getDoc(doc(db(null),'board/alice')));await assertFails(setDoc(doc(db('bob'),'board/alice'),row));await assertFails(deleteDoc(doc(db('bob'),'board/alice')));await assertSucceeds(deleteDoc(doc(db('alice'),'board/alice')))});
+test('board shape',async()=>{const w=d=>setDoc(doc(db('alice'),'board/alice'),d);for(const bad of[{...row,name:'x'.repeat(21)},{...row,pts:-1},{...row,pts:'5'},{...row,extra:1},{name:'Ana',pts:1}])await assertFails(w(bad))});
