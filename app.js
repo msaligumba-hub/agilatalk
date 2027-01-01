@@ -25,7 +25,11 @@ const stale=()=>{if(!uid||localStorage.getItem(KEY+'-owner')===uid)return false;
 const put=(path,fn)=>{if(!uid)return;flag(true);wait.set(path,fn);if(!busy)flush()};
 const flush=async()=>{busy=true;const failed=new Map();while(wait.size){const [p,fn]=wait.entries().next().value;wait.delete(p);try{fn?await Cloud.update(p,old=>copy(fn(old))):await Cloud.del(p);failed.delete(p)}catch{failed.set(p,fn)}}for(const [p,fn]of failed)wait.set(p,fn);busy=false;if(!failed.size&&!syncing)flag(false);const t='Saved on this device, not synced yet.';const was=note;if(failed.size)note=t;else if(note===t)note='';if(note!==was)again()};
 const weekPts=A=>{let n=0;for(let i=0,w=week();i<7&&day(i)>=w;i++)n+=A.xp[day(i)]||0;return n};
-const save=(id=ROS.cur)=>{if(leaving||stale())return;const A=ALL[id];A.at=Date.now();try{localStorage.setItem(lk(id),JSON.stringify(A))}catch{}put(mine(id),old=>merge(copy(A),old));if(id==='progress'&&A.share)put('board/'+uid,()=>({name:String(A.nick||'Learner').slice(0,20),week:week(),pts:weekPts(A)}))};
+const choose=(A,k,v)=>{if(A[k]!==v){A[k]=v;A.st={...A.st,[k]:Date.now()}}};
+const save=(id=ROS.cur)=>{if(leaving||stale())return;const A=ALL[id];A.at=Date.now();try{localStorage.setItem(lk(id),JSON.stringify(A))}catch{}put(mine(id),old=>{const m=merge(copy(A),old);
+  // Take a newer sharing choice from another phone before the board row is written.
+  if(id==='progress'){for(const k of['share','nick'])if((m.st?.[k]||0)>(A.st?.[k]||0))choose(A,k,m[k]),A.st[k]=m.st[k];if(A.share===false)wait.set('board/'+uid,null)}
+  return m});if(id==='progress'&&A.share)put('board/'+uid,()=>({name:String(A.nick||'Learner').slice(0,20),week:week(),pts:weekPts(A)}))};
 const saveRos=()=>{if(leaving||stale())return;try{localStorage.setItem(KEY+'-roster',JSON.stringify(ROS))}catch{}put('users/'+uid,old=>{const gone={...old?.gone,...ROS.gone},list={...old?.list,...ROS.list};for(const k in gone)delete list[k];return{list,gone}})};
 const total=(A=S)=>Object.values(A.xp).reduce((a,b)=>a+b,0),alive=(A,d)=>A.xp[d]||A.fz[d];
 const savers=(A=S)=>Math.max(0,1+Math.floor(total(A)/100)-Object.keys(A.fz).filter(d=>!A.xp[d]).length);
@@ -223,7 +227,7 @@ const act={
  abcgo(v){hush();lesson(v===undefined?null:+v);$('q').scrollTop=0},lword(){speakText(cur().w)},
  lans(v){const q=O.q[O.n],e=cur();O.sel=+v;const k=q.o[O.sel]===q.i;ding(k);if(k)up(e.c);else O.q.push({...q,o:shuf(q.o)});save();screen();if(!k||q.t==='read')setTimeout(()=>{if(O?.q?.[O.n]===q)speakText(e.say)},350)},
  lnext(){hush();ink=[];O.n++;O.sel=null;O.ok=false;if(O.n>=O.q.length){earn(10);flags();save();ding(true)}screen();$('q').scrollTop=0;voice()},
- kids(){S.kids=true;hush();save();home();scrollTo(0,0)},kidsoff(){S.kids=false;save();home()},
+ kids(){choose(S,'kids',true);hush();save();home();scrollTo(0,0)},kidsoff(){choose(S,'kids',false);save();home()},
  kid(v){O={k:'kid',s:+v,ph:'meet'};screen()},kidsay(v){speakText(kw(+v))},
  kidplay(){const b=O.s*6,a=[0,1,2,3,4,5].map(j=>b+j);Object.assign(O,{ph:'play',n:0,order:[...shuf(a),...shuf(a).slice(0,2)]});kidAsk()},
  kidpick(v){v=+v;const o=O;if(o.ok)return;if(v===o.i){o.ok=true;ding(true);screen();speakText(kw(v));setTimeout(()=>{if(O!==o)return;o.n++;if(o.n<o.order.length)return kidAsk();o.ph='end';(S.kd[S.lang]??={})[o.s]=1;earn(10);flags();save();ding(true);screen()},1500)}else{o.no.push(v);screen();speakText(kw(o.i))}},
@@ -243,12 +247,12 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-x]');if(b&
 document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='lf'){const n=$('ln').value.trim();if(!n)return;const id='l-'+Date.now().toString(36);ROS.list[id]=n;ALL[id]=fresh();ALL[id].lang=S.lang;lead='';saveRos();save(id);home()}});
 document.addEventListener('input',e=>{const t=e.target;if(t.id==='ln')lead=t.value;});
 document.addEventListener('change',e=>{const t=e.target,P=ALL.progress;
- if(t.id==='nick'){P.nick=t.value.trim();save('progress')}
- if(t.id==='voice'){S.voice=t.value;save();speakText(T.fil[0])}
- if(t.id==='share'){P.share=t.checked;P.nick=$('nick').value.trim();note='';save('progress');if(!P.share)put('board/'+uid,null)}});
+ if(t.id==='nick'){choose(P,'nick',t.value.trim());save('progress')}
+ if(t.id==='voice'){choose(S,'voice',t.value);save();speakText(T.fil[0])}
+ if(t.id==='share'){choose(P,'share',t.checked);choose(P,'nick',$('nick').value.trim());note='';save('progress');if(!P.share)put('board/'+uid,null)}});
 
 $('lang').innerHTML=Object.entries(LANG).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('');
-$('lang').onchange=e=>{S.lang=e.target.value;hush();save();home()};
+$('lang').onchange=e=>{choose(S,'lang',e.target.value);hush();save();home()};
 document.querySelector('header .g').innerHTML=eagle();
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled||b.dataset.x)return;const d=b.dataset,q=L?.q[L.n];
  if(d.say)return speak(+d.say,d.slow);
